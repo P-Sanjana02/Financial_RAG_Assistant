@@ -1,7 +1,21 @@
-
+# Virtual environment
 venv/
+
+# Environment variables and secrets
 .env
+
+# Python cache
 __pycache__/
 *.pyc
+
+# Local database
 chroma_db/
+
+# Logs
 logs/
+
+# Local language models
+models/
+
+# Test files
+test_llm.py

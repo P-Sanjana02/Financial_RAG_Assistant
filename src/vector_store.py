@@ -1,7 +1,8 @@
 
 import chromadb
-from pathlib import Path
-from embeddings import EmbeddingModel
+import hashlib
+
+from src.embeddings import EmbeddingModel
 
 
 class VectorStore:
@@ -23,11 +24,29 @@ class VectorStore:
             raise ValueError("No document chunks provided.")
 
         texts = [chunk.page_content for chunk in chunks]
+
         embeddings = self.embedding_model.generate_embeddings(texts)
 
-        ids = [f"chunk_{i}" for i in range(len(chunks))]
-
         metadatas = [chunk.metadata for chunk in chunks]
+
+        # Generate unique, repeatable IDs for document chunks.
+        ids = []
+
+        for chunk in chunks:
+            metadata = chunk.metadata
+
+            unique_text = (
+                f"{metadata.get('source', 'document')}|"
+                f"{metadata.get('page', 0)}|"
+                f"{metadata.get('chunk_index', 0)}|"
+                f"{chunk.page_content}"
+            )
+
+            chunk_id = hashlib.sha256(
+                unique_text.encode("utf-8")
+            ).hexdigest()
+
+            ids.append(chunk_id)
 
         self.collection.upsert(
             ids=ids,
@@ -39,22 +58,36 @@ class VectorStore:
         print(f"Successfully stored {len(chunks)} chunks.")
 
     def search(self, query, n_results=5):
+
+        if not query or not query.strip():
+            raise ValueError("Search query cannot be empty.")
+
+        total_documents = self.collection.count()
+
+        if total_documents == 0:
+            return {
+                "documents": [[]],
+                "metadatas": [[]],
+                "distances": [[]],
+                "ids": [[]]
+            }
+
         query_embedding = self.embedding_model.generate_embeddings(
             [query]
         )
 
         results = self.collection.query(
             query_embeddings=query_embedding.tolist(),
-            n_results=min(n_results, self.collection.count())
+            n_results=min(n_results, total_documents)
         )
 
         return results
 
 
-
 if __name__ == "__main__":
-    from document_loader import load_pdf
-    from text_splitter import split_documents
+
+    from src.document_loader import load_pdf
+    from src.text_splitter import split_documents
 
     print("Loading PDF...")
 
